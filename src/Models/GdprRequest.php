@@ -4,11 +4,13 @@ namespace Rabbybubun\FilamentGdprRequests\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use InvalidArgumentException;
 use Rabbybubun\FilamentGdprRequests\Support\AuditTrail;
 use Rabbybubun\FilamentGdprRequests\Support\DeadlineCalculator;
 use Rabbybubun\FilamentGdprRequests\Support\StatusTransitions;
+use Rabbybubun\FilamentGdprRequests\Support\TenantResolver;
 
 /**
  * A GDPR data-subject request (export or erasure).
@@ -32,6 +34,7 @@ class GdprRequest extends Model
 {
     public const TYPE_EXPORT = 'export';
     public const TYPE_ERASURE = 'erasure';
+    public const TYPE_ANONYMIZATION = 'anonymization';
 
     public const STATUS_PENDING = StatusTransitions::PENDING;
     public const STATUS_IN_PROGRESS = StatusTransitions::IN_PROGRESS;
@@ -40,7 +43,7 @@ class GdprRequest extends Model
     public const STATUS_FAILED = StatusTransitions::FAILED;
 
     /** @var list<string> */
-    public const TYPES = [self::TYPE_EXPORT, self::TYPE_ERASURE];
+    public const TYPES = [self::TYPE_EXPORT, self::TYPE_ERASURE, self::TYPE_ANONYMIZATION];
 
     protected $guarded = [];
 
@@ -65,6 +68,10 @@ class GdprRequest extends Model
             }
 
             $request->status ??= self::STATUS_PENDING;
+            $request->tenant_id ??= TenantResolver::currentId();
+            if ($request->tenant_id !== null) {
+                $request->tenant_id = (string) $request->tenant_id;
+            }
             $request->requested_at ??= now();
 
             if ($request->deadline_at === null) {
@@ -77,6 +84,14 @@ class GdprRequest extends Model
                 'deadline_at' => $request->deadline_at?->toIso8601String(),
             ]);
         });
+
+        if (TenantResolver::scopingEnabled()) {
+            static::addGlobalScope('gdpr_tenant', function (Builder $query) {
+                if (($tenantId = TenantResolver::currentId()) !== null) {
+                    $query->where('tenant_id', (string) $tenantId);
+                }
+            });
+        }
     }
 
     // ------------------------------------------------------------------
@@ -86,6 +101,12 @@ class GdprRequest extends Model
     public function subject(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /** Consent-registry entries for the same subject email. */
+    public function consents(): HasMany
+    {
+        return $this->hasMany(GdprConsent::class, 'email', 'email');
     }
 
     // ------------------------------------------------------------------
@@ -105,6 +126,11 @@ class GdprRequest extends Model
     public function scopeErasures(Builder $query): Builder
     {
         return $query->ofType(self::TYPE_ERASURE);
+    }
+
+    public function scopeAnonymizations(Builder $query): Builder
+    {
+        return $query->ofType(self::TYPE_ANONYMIZATION);
     }
 
     public function scopeWithStatus(Builder $query, string $status): Builder
@@ -138,6 +164,13 @@ class GdprRequest extends Model
             : $query->where('tenant_id', (string) $tenantId);
     }
 
+    public function scopeForCurrentTenant(Builder $query): Builder
+    {
+        $tenantId = TenantResolver::currentId();
+
+        return $tenantId === null ? $query : $query->forTenant($tenantId);
+    }
+
     /** Open requests whose deadline has passed. */
     public function scopeOverdue(Builder $query): Builder
     {
@@ -168,6 +201,11 @@ class GdprRequest extends Model
     public function isErasure(): bool
     {
         return $this->type === self::TYPE_ERASURE;
+    }
+
+    public function isAnonymization(): bool
+    {
+        return $this->type === self::TYPE_ANONYMIZATION;
     }
 
     public function isOpen(): bool

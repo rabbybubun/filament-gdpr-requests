@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
+### Added
+
+- **Consent registry** (GDPR Article 7): `gdpr_consents` migration + `GdprConsent` model — consent type, policy version, granted/withdrawn, IP, user-agent and a normalized proof payload (source/url/form/wording hash). `GdprRequests::recordConsent()` / `withdrawConsent()` / `hasConsent()`, latest-status-wins checks, and a Filament **Consent Registry** resource with grant/withdraw actions. Withdrawal keeps the row as proof.
+- **Full data-export ZIP archive**: `README.txt`, `manifest.json` with SHA-256 checksums per file, `data.json`, one JSON per section under `sections/`, consent history (`sections/consents.json`), and attached files from new `export_file_callbacks` under `files/`. Works **without ext-zip** via a built-in pure-PHP ZIP writer.
+- **Anonymization**: new `anonymization` request type, `GdprAnonymizer` service (config `anonymize_callback`, then scrubs the package's own request + consent records), and a Filament **Anonymize** action with confirmation + type-the-email check. Every outcome is audited; audit entries never contain the original email.
+- **SLA reminders**: `php artisan gdpr:send-sla-reminders` (`--dry-run`, `--force`), queued `SendGdprSlaReminders` job, and `GdprSlaReminderNotification` (mail). One reminder per level (due in 7/3/1 days, then overdue repeating on a configurable cadence) — no spam when run hourly.
+- **Tenant support**: opt-in query scoping (`tenancy.enabled` + `tenancy.scope_queries`) with tenant auto-fill on create. Resolve the tenant via `TenantContext::set()`, a config `tenancy.resolver` callback, or Filament panel tenancy. Filament resources + widget are tenant-scoped when enabled.
+- **Dashboard widget**: `GdprStatsWidget` — open / overdue / due-soon / completed (30d) counts plus recent requests, responsive down to mobile widths. Registered by the plugin (disable with `filament.widget=false`); publishable view (`filament-gdpr-requests-views`).
+- Demo page (`docs/demo.html`, responsive) and dashboard screenshot (`screenshots/gdpr-dashboard.png`).
+- Tests: 73 plain unit checks (`php tests/run.php`) + PHPUnit suites for consent, anonymizer, SLA policy, ZIP builder and tenant context.
+
 ## [0.1.0] - 2026-12-12
 
 ### Added

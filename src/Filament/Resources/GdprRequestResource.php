@@ -11,8 +11,10 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Rabbybubun\FilamentGdprRequests\Filament\Resources\GdprRequestResource\Pages;
 use Rabbybubun\FilamentGdprRequests\Models\GdprRequest;
+use Rabbybubun\FilamentGdprRequests\Services\GdprAnonymizer;
 use Rabbybubun\FilamentGdprRequests\Services\GdprEraser;
 use Rabbybubun\FilamentGdprRequests\Services\GdprExporter;
+use Rabbybubun\FilamentGdprRequests\Support\TenantResolver;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -43,9 +45,21 @@ class GdprRequestResource extends Resource
         return (int) config('filament-gdpr-requests.filament.navigation_sort', 90);
     }
 
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+
+        if (($tenantId = TenantResolver::currentId()) !== null
+            && (bool) config('filament-gdpr-requests.tenancy.enabled', false)) {
+            $query->where('tenant_id', (string) $tenantId);
+        }
+
+        return $query;
+    }
+
     public static function getNavigationBadge(): ?string
     {
-        $overdue = GdprRequest::overdue()->count();
+        $overdue = static::getEloquentQuery()->overdue()->count();
 
         return $overdue > 0 ? (string) $overdue : null;
     }
@@ -64,6 +78,7 @@ class GdprRequestResource extends Resource
                         ->options([
                             GdprRequest::TYPE_EXPORT => 'Data export',
                             GdprRequest::TYPE_ERASURE => 'Erasure (right to be forgotten)',
+                            GdprRequest::TYPE_ANONYMIZATION => 'Anonymization',
                         ])
                         ->required(),
                     Forms\Components\TextInput::make('email')
@@ -100,7 +115,11 @@ class GdprRequestResource extends Resource
                 Tables\Columns\TextColumn::make('id')->sortable(),
                 Tables\Columns\TextColumn::make('type')
                     ->badge()
-                    ->color(fn (string $state): string => $state === GdprRequest::TYPE_ERASURE ? 'danger' : 'info'),
+                    ->color(fn (string $state): string => match ($state) {
+                        GdprRequest::TYPE_ERASURE => 'danger',
+                        GdprRequest::TYPE_ANONYMIZATION => 'warning',
+                        default => 'info',
+                    }),
                 Tables\Columns\TextColumn::make('email')->searchable(),
                 Tables\Columns\TextColumn::make('tenant_id')->label('Tenant')->toggleable(),
                 Tables\Columns\TextColumn::make('status')
@@ -127,6 +146,7 @@ class GdprRequestResource extends Resource
                     ->options([
                         GdprRequest::TYPE_EXPORT => 'Data export',
                         GdprRequest::TYPE_ERASURE => 'Erasure',
+                        GdprRequest::TYPE_ANONYMIZATION => 'Anonymization',
                     ]),
                 Tables\Filters\SelectFilter::make('status')
                     ->options([
@@ -146,6 +166,7 @@ class GdprRequestResource extends Resource
             ->actions([
                 static::exportAction(),
                 static::erasureAction(),
+                static::anonymizeAction(),
                 Tables\Actions\Action::make('mark_in_progress')
                     ->label('Start')
                     ->icon('heroicon-o-play')
@@ -225,6 +246,51 @@ class GdprRequestResource extends Resource
                 } catch (Throwable $e) {
                     Notification::make()
                         ->title('Erasure failed')
+                        ->body($e->getMessage())
+                        ->danger()
+                        ->send();
+                }
+            });
+    }
+
+    /**
+     * Anonymize the subject: confirmation + type-the-email check,
+     * then the anonymize callback + scrubbing of package records.
+     * Every outcome is written to the audit trail.
+     */
+    public static function anonymizeAction(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('anonymize_data')
+            ->label('Anonymize')
+            ->icon('heroicon-o-eye-slash')
+            ->color('warning')
+            ->requiresConfirmation()
+            ->modalHeading('Anonymize this subject?')
+            ->modalDescription('Runs your anonymize callback, then scrubs the email/IP from this package\'s request and consent records. This cannot be undone.')
+            ->form([
+                Forms\Components\TextInput::make('confirm_email')
+                    ->label('Type the subject email to confirm')
+                    ->required()
+                    ->rule(fn (GdprRequest $record) => function (string $attribute, $value, \Closure $fail) use ($record): void {
+                        if (strtolower(trim((string) $value)) !== strtolower($record->email)) {
+                            $fail('The confirmation email does not match the subject email.');
+                        }
+                    }),
+            ])
+            ->visible(fn (GdprRequest $record): bool => $record->isOpen()
+                && ($record->isAnonymization() || $record->isErasure()))
+            ->action(function (GdprRequest $record): void {
+                try {
+                    $ok = app(GdprAnonymizer::class)->anonymize($record, static::actor());
+
+                    Notification::make()
+                        ->title($ok ? 'Anonymization completed' : 'Anonymization failed')
+                        ->body($ok ? 'Subject data anonymized; see the audit trail.' : 'The anonymize callback returned false. See the audit trail.')
+                        ->{$ok ? 'success' : 'danger'}()
+                        ->send();
+                } catch (Throwable $e) {
+                    Notification::make()
+                        ->title('Anonymization failed')
                         ->body($e->getMessage())
                         ->danger()
                         ->send();

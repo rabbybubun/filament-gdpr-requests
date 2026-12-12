@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filament GDPR Requests — Demo</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0f172a;color:#e2e8f0}
+  .wrap{max-width:1080px;margin:0 auto;padding:24px 16px 48px}
+  h1{font-size:clamp(1.5rem,5vw,2.4rem);margin:.2em 0} .sub{color:#94a3b8;max-width:65ch}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:14px;margin:22px 0}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:18px;min-width:0}
+  .card .n{font-size:2rem;font-weight:800;line-height:1.1} .card .l{color:#94a3b8;font-size:.85rem}
+  .danger .n{color:#f87171}.warn .n{color:#fbbf24}.ok .n{color:#4ade80}
+  .tablewrap{overflow-x:auto;background:#1e293b;border:1px solid #334155;border-radius:14px}
+  table{width:100%;border-collapse:collapse;font-size:.92rem} th,td{padding:10px 12px;text-align:left;white-space:nowrap}
+  td.email{white-space:normal;word-break:break-all} tr+tr td{border-top:1px solid #334155}
+  .badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.78rem;font-weight:700}
+  .b-info{background:#0c4a6e;color:#7dd3fc}.b-danger{background:#450a0a;color:#fca5a5}.b-warn{background:#451a03;color:#fcd34d}.b-ok{background:#052e16;color:#86efac}
+  code{background:#020617;padding:2px 6px;border-radius:6px;word-break:break-all}
+  .features{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px;margin-top:22px}
+  a{color:#38bdf8}
+  @media (max-width:480px){ .wrap{padding:16px 12px 36px} th,td{padding:8px} .card{padding:14px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🛡️ Filament GDPR Requests</h1>
+  <p class="sub">DSAR inbox for Laravel + Filament: data export (Art. 15/20), erasure (Art. 17),
+  anonymization, a consent registry (Art. 7), 30-day SLA deadlines with reminders, tenant scoping and a full audit trail.</p>
+  <p><code>composer require rabbybubun/filament-gdpr-requests</code></p>
+
+  <div class="grid" aria-label="Dashboard widget preview">
+    <div class="card"><div class="l">Open requests</div><div class="n">12</div></div>
+    <div class="card danger"><div class="l">🚨 Overdue</div><div class="n">2</div></div>
+    <div class="card warn"><div class="l">⏰ Due soon</div><div class="n">4</div></div>
+    <div class="card ok"><div class="l">✅ Completed (30d)</div><div class="n">38</div></div>
+  </div>
+
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>#</th><th>Type</th><th>Email</th><th>Status</th><th>Deadline</th></tr></thead>
+      <tbody>
+        <tr><td>104</td><td><span class="badge b-info">export</span></td><td class="email">customer@example.com</td><td>pending</td><td>2027-01-10</td></tr>
+        <tr><td>103</td><td><span class="badge b-danger">erasure</span></td><td class="email">former-user@example.com</td><td>in_progress</td><td style="color:#f87171;font-weight:700">2026-12-09 (overdue)</td></tr>
+        <tr><td>102</td><td><span class="badge b-warn">anonymization</span></td><td class="email">member@example.com</td><td>pending</td><td>2026-12-20</td></tr>
+        <tr><td>101</td><td><span class="badge b-info">export</span></td><td class="email">shopper@example.com</td><td><span class="badge b-ok">completed</span></td><td>2026-12-28</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="features">
+    <div class="card"><strong>📥 Consent registry</strong><p class="sub">Type, policy version, granted/withdrawn, IP, user-agent and proof — withdrawal keeps the evidence.</p></div>
+    <div class="card"><strong>📦 Full export ZIP</strong><p class="sub">README, manifest with SHA-256 checksums, one JSON per section, consent history and attached files. Works without ext-zip.</p></div>
+    <div class="card"><strong>🕶️ Anonymize action</strong><p class="sub">Confirmation + type-the-email check, your callback, then package records are scrubbed. Fully audited.</p></div>
+    <div class="card"><strong>⏰ SLA reminders</strong><p class="sub"><code>gdpr:send-sla-reminders</code> + queued job: due in 7/3/1 days, then overdue — once per level, no spam.</p></div>
+    <div class="card"><strong>🏢 Tenant support</strong><p class="sub">Opt-in query scoping via TenantContext, a config resolver, or Filament panel tenancy.</p></div>
+    <div class="card"><strong>🎛️ Dashboard widget</strong><p class="sub">Open / overdue / due-soon / completed counts with recent requests, right on the Filament dashboard.</p></div>
+  </div>
+
+  <p class="sub" style="margin-top:28px">Built by <a href="https://smrabby.com">Md. Rabby Islam</a>.
+  If this package saved you time, please consider giving it a star ❤️</p>
+</div>
+</body>
+</html>

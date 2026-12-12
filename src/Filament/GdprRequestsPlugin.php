@@ -4,7 +4,9 @@ namespace Rabbybubun\FilamentGdprRequests\Filament;
 
 use Filament\Contracts\Plugin;
 use Filament\Panel;
+use Rabbybubun\FilamentGdprRequests\Filament\Resources\GdprConsentResource;
 use Rabbybubun\FilamentGdprRequests\Filament\Resources\GdprRequestResource;
+use Rabbybubun\FilamentGdprRequests\Filament\Widgets\GdprStatsWidget;
 
 /**
  * Optional Filament panel plugin.
@@ -14,6 +16,9 @@ use Rabbybubun\FilamentGdprRequests\Filament\Resources\GdprRequestResource;
  *   use Rabbybubun\FilamentGdprRequests\Filament\GdprRequestsPlugin;
  *
  *   ->plugins([GdprRequestsPlugin::make()])
+ *
+ * Registers the GDPR Requests + Consent Registry resources and the
+ * dashboard stats widget (disable with config filament.widget=false).
  */
 class GdprRequestsPlugin implements Plugin
 {
@@ -29,7 +34,14 @@ class GdprRequestsPlugin implements Plugin
 
     public function register(Panel $panel): void
     {
-        $panel->resources([GdprRequestResource::class]);
+        $panel->resources([
+            GdprRequestResource::class,
+            GdprConsentResource::class,
+        ]);
+
+        if ((bool) config('filament-gdpr-requests.filament.widget', true)) {
+            $panel->widgets([GdprStatsWidget::class]);
+        }
     }
 
     public function boot(Panel $panel): void

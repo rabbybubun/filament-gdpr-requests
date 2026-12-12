@@ -1,0 +1,57 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create(config('filament-gdpr-requests.consent.table', 'gdpr_consents'), function (Blueprint $table) {
+            $table->id();
+
+            // Data subject who gave (or withdrew) consent.
+            $table->string('email')->index();
+
+            // Optional link to the subject record, if you have one.
+            $table->nullableMorphs('subject');
+
+            // Multi-tenancy: nullable, string so it fits int and UUID tenants.
+            $table->string('tenant_id')->nullable()->index();
+
+            // e.g. privacy_policy, terms, marketing, cookies_analytics.
+            $table->string('consent_type')->index();
+
+            // Policy/document version agreed to, e.g. "2026-01" or "2.1".
+            $table->string('version')->nullable();
+
+            // granted | withdrawn — withdrawal keeps the row as proof.
+            $table->string('status')->default('granted')->index();
+
+            $table->timestamp('granted_at')->nullable();
+            $table->timestamp('withdrawn_at')->nullable();
+
+            // Evidence captured at grant/withdrawal time.
+            $table->string('ip_address', 45)->nullable();
+            $table->text('user_agent')->nullable();
+
+            // Proof payload: {source, url, form, wording_hash, locale, ...}
+            $table->json('proof')->nullable();
+
+            // Append-only audit trail: [{action, actor, context, at}, ...]
+            $table->json('audit')->nullable();
+
+            $table->json('metadata')->nullable();
+
+            $table->timestamps();
+
+            $table->index(['email', 'consent_type', 'created_at']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists(config('filament-gdpr-requests.consent.table', 'gdpr_consents'));
+    }
+};

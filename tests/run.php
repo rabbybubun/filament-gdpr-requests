@@ -21,7 +21,12 @@ spl_autoload_register(function (string $class): void {
     }
 });
 
+use Rabbybubun\FilamentGdprRequests\Support\Anonymizer;
 use Rabbybubun\FilamentGdprRequests\Support\AuditTrail;
+use Rabbybubun\FilamentGdprRequests\Support\ConsentState;
+use Rabbybubun\FilamentGdprRequests\Support\SlaReminderPolicy;
+use Rabbybubun\FilamentGdprRequests\Support\TenantContext;
+use Rabbybubun\FilamentGdprRequests\Support\ZipArchiveBuilder;
 use Rabbybubun\FilamentGdprRequests\Support\CallbackResolver;
 use Rabbybubun\FilamentGdprRequests\Support\DeadlineCalculator;
 use Rabbybubun\FilamentGdprRequests\Support\StatusTransitions;
@@ -104,6 +109,84 @@ try {
 } catch (InvalidArgumentException) {
     check('invalid callback throws', true);
 }
+
+// --- Consent registry ---------------------------------------------------
+echo "ConsentState\n";
+check('granted is valid', ConsentState::isValidStatus('granted'));
+check('bogus consent status rejected', ! ConsentState::isValidStatus('maybe'));
+check('granted can withdraw', ConsentState::canWithdraw('granted'));
+check('withdrawn can re-grant', ConsentState::canGrant('withdrawn'));
+$proof = ConsentState::normalizeProof([
+    'source' => 'checkout', 'url' => 'https://example.com/checkout',
+    'wording' => 'I agree to marketing emails', 'campaign' => 'ramadan', 'nested' => ['x'],
+]);
+check('proof keeps source', $proof['source'] === 'checkout');
+check('proof hashes wording', ($proof['wording_hash'] ?? '') === hash('sha256', 'I agree to marketing emails'));
+check('proof extras kept', ($proof['extra']['campaign'] ?? null) === 'ramadan');
+check('proof drops nested', ! isset($proof['extra']['nested']));
+check('effective status passes through', ConsentState::effectiveStatus('withdrawn') === 'withdrawn');
+check('effective status null when unknown', ConsentState::effectiveStatus('bogus') === null);
+
+// --- Anonymizer ---------------------------------------------------------
+echo "Anonymizer\n";
+check('anonymized email is example.invalid', str_ends_with(Anonymizer::email('a@b.com'), '@example.invalid'));
+check('anonymized email deterministic', Anonymizer::email('a@b.com') === Anonymizer::email('A@b.com'));
+check('anonymized email hides original', ! str_contains(Anonymizer::email('secret@b.com'), 'secret'));
+check('ipv4 masked', Anonymizer::ip('203.0.113.87') === '203.0.113.0');
+check('ipv6 masked', Anonymizer::ip('2001:db8:85a3::8a2e:370:7334') !== '2001:db8:85a3::8a2e:370:7334');
+check('invalid ip null', Anonymizer::ip('not-an-ip') === null);
+$scrubbed = Anonymizer::scrub([
+    'id' => 7, 'email' => 'x@y.com', 'name' => 'Real Name', 'phone' => '01xxx',
+    'ip_address' => '203.0.113.9', 'total_spent' => 5000, 'api_token' => 'abc',
+], ['api_token']);
+check('scrub email', str_ends_with($scrubbed['email'], '@example.invalid'));
+check('scrub name', $scrubbed['name'] === 'Anonymized user');
+check('scrub phone null', $scrubbed['phone'] === null);
+check('scrub keeps statistics', $scrubbed['total_spent'] === 5000);
+check('scrub extra field null', $scrubbed['api_token'] === null);
+
+// --- SLA reminder policy ------------------------------------------------
+echo "SlaReminderPolicy\n";
+$now = new DateTimeImmutable('2026-01-15 09:00:00');
+check('overdue level', SlaReminderPolicy::levelFor($now->modify('-2 days'), $now) === 'overdue');
+check('due 1d level', SlaReminderPolicy::levelFor($now->modify('+12 hours'), $now) === 'due_1d');
+check('due 3d level', SlaReminderPolicy::levelFor($now->modify('+2 days'), $now) === 'due_3d');
+check('due 7d level', SlaReminderPolicy::levelFor($now->modify('+6 days'), $now) === 'due_7d');
+check('no level when far away', SlaReminderPolicy::levelFor($now->modify('+20 days'), $now) === null);
+check('no level when closed', SlaReminderPolicy::levelFor($now->modify('-1 day'), $now, [7, 3, 1], false) === null);
+check('first reminder sent', SlaReminderPolicy::shouldRemind('due_7d', null, $now));
+check('same level not repeated', ! SlaReminderPolicy::shouldRemind('due_7d', ['level' => 'due_7d', 'at' => $now->format(DATE_ATOM)], $now));
+check('escalation reminded', SlaReminderPolicy::shouldRemind('due_1d', ['level' => 'due_7d', 'at' => $now->format(DATE_ATOM)], $now));
+check('overdue repeats after cadence', SlaReminderPolicy::shouldRemind('overdue', ['level' => 'overdue', 'at' => $now->modify('-2 days')->format(DATE_ATOM)], $now, 1));
+check('overdue not repeated same day', ! SlaReminderPolicy::shouldRemind('overdue', ['level' => 'overdue', 'at' => $now->format(DATE_ATOM)], $now, 1));
+
+// --- ZIP archive builder ------------------------------------------------
+echo "ZipArchiveBuilder\n";
+$zipBytes = ZipArchiveBuilder::build([
+    'manifest.json' => '{"request_id":1}',
+    'sections/profile.json' => '{"name":"Test"}',
+    'files/invoice.txt' => 'hello',
+    '../evil.txt' => 'nope',
+]);
+check('zip magic bytes', str_starts_with($zipBytes, "PK\x03\x04"));
+check('zip end-of-central-directory', str_contains($zipBytes, "PK\x05\x06"));
+check('zip contains manifest name', str_contains($zipBytes, 'manifest.json'));
+check('zip contains section name', str_contains($zipBytes, 'sections/profile.json'));
+check('zip strips traversal', ! str_contains($zipBytes, '../evil.txt') && str_contains($zipBytes, 'evil.txt'));
+check('checksum sha256', ZipArchiveBuilder::checksums(['a.txt' => 'hello'])['a.txt'] === hash('sha256', 'hello'));
+check('sanitize name', ZipArchiveBuilder::sanitizeName('/a b/../c d.pdf') === 'a-b/c-d.pdf');
+$dupes = ZipArchiveBuilder::build(['a.txt' => '1', 'a.txt' => '2']);
+check('duplicate names de-duplicated build', str_starts_with($dupes, "PK\x03\x04"));
+
+// --- Tenant context -----------------------------------------------------
+echo "TenantContext\n";
+TenantContext::set('tenant-42');
+check('tenant context current', TenantContext::current() === 'tenant-42');
+$inside = TenantContext::run(7, fn () => TenantContext::current());
+check('tenant context run scopes', $inside === 7);
+check('tenant context restored', TenantContext::current() === 'tenant-42');
+TenantContext::clear();
+check('tenant context cleared', TenantContext::current() === null);
 
 echo "\n{$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);

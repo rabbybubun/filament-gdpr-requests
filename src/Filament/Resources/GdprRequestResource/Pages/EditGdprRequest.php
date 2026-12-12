@@ -15,6 +15,7 @@ class EditGdprRequest extends EditRecord
         return [
             GdprRequestResource::exportAction(),
             GdprRequestResource::erasureAction(),
+            GdprRequestResource::anonymizeAction(),
             Actions\DeleteAction::make(),
         ];
     }
