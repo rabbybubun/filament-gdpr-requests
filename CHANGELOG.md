@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tenant support**: opt-in query scoping (`tenancy.enabled` + `tenancy.scope_queries`) with tenant auto-fill on create. Resolve the tenant via `TenantContext::set()`, a config `tenancy.resolver` callback, or Filament panel tenancy. Filament resources + widget are tenant-scoped when enabled.
 - **Dashboard widget**: `GdprStatsWidget` — open / overdue / due-soon / completed (30d) counts plus recent requests, responsive down to mobile widths. Registered by the plugin (disable with `filament.widget=false`); publishable view (`filament-gdpr-requests-views`).
 - Demo page (`docs/demo.html`, responsive) and dashboard screenshot (`screenshots/gdpr-dashboard.png`).
+- Requires PHP ^8.2 and Laravel 11/12 (Laravel 10's Carbon 2 dependency is blocked by security advisories); CI matrix PHP 8.2–8.4.
 - Tests: 73 plain unit checks (`php tests/run.php`) + PHPUnit suites for consent, anonymizer, SLA policy, ZIP builder and tenant context.
 
 ## [0.1.0] - 2026-12-12
