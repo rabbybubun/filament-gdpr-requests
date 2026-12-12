@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-12
+
+### Fixed
+
+- Require PHP ^8.2 and Laravel 11/12 in `composer.json` (Laravel 10's Carbon 2 dependency is blocked by security advisories on PHP 8.1), and run CI on PHP 8.2–8.4. This change landed after v0.2.0 was published, so it is released as v0.2.1 — Packagist stable versions are immutable and the moved v0.2.0 tag was blocked.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added
